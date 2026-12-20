@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {plan,slots,gap} from './docs/plan.mjs'
+import {plan,slots,gap,minutes} from './docs/plan.mjs'
 const day='2026-12-21'
 const item=(id,start,pref,end,med=true)=>({id,name:id,med,windows:[{id,start,pref,end}]})
 const rule=(kind,value,b)=>({kind,a:'A',b,value})
@@ -59,4 +59,9 @@ test('compare 1500 small schedules to exhaustive enumeration',()=>{
     assert.equal(!p.error,brute(0),JSON.stringify(c))
     for(const [i,r] of p.rows.entries())assert.ok(r.start<=r.time&&r.time<=r.end&&p.rows.slice(0,i).every(s=>valid(r,s)))
   }
+})
+test('dashboard accepts the full browser clock string',()=>{
+  assert.equal(minutes('08:15:12 GMT+0100 (CET)'),495)
+  assert.ok(Number.isInteger(minutes(new Date().toTimeString())))
+  assert.equal(plan(config,[],day,minutes('00:10:01 GMT+0100')).rows.length,2)
 })

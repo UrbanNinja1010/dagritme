@@ -1,5 +1,5 @@
 export const clock = n => String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
-export const minutes = t => Number(t.slice(0,2))*60+Number(t.slice(3))
+export const minutes = t => Number(t.slice(0,2))*60+Number(t.slice(3,5))
 export function dateKey(d=new Date()){
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 }
