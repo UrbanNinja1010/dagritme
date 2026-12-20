@@ -112,3 +112,11 @@ test('old meal windows are ignored, existing medication windows remain',()=>{
   assert.deepEqual(p.rows.map(r=>r.name),['A'])
   assert.deepEqual(p.ranges,[[400,435],[510,1439]])
 })
+import {matchingWindow} from './docs/flow.mjs'
+test('quick log only auto-selects an unambiguous active dose window',()=>{
+  const windows=[{id:'one',start:420,end:540},{id:'two',start:540,end:600}]
+  assert.equal(matchingWindow(windows,420).id,'one')
+  assert.equal(matchingWindow(windows,540),null)
+  assert.equal(matchingWindow(windows,600).id,'two')
+  assert.equal(matchingWindow(windows,601),null)
+})

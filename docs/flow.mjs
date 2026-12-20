@@ -93,3 +93,9 @@ export function project(cfg,events,day,now){
   const ranges=issues.length?[]:eating([...doses,...rows],rules,now)
   return {rows,ranges,counts,warnings,issues,missed:p.missed}
 }
+
+// A single matching open window can be logged without guessing which dose it is.
+export function matchingWindow(windows,time){
+  const matches=windows.filter(w=>w.start<=time&&time<=w.end)
+  return matches.length===1?matches[0]:null
+}

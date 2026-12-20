@@ -1,4 +1,4 @@
-import {project,delay,label} from './flow.mjs'
+import {project,delay,label,matchingWindow} from './flow.mjs'
 import {clock,minutes,dateKey,shift} from './plan.mjs'
 const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog'), form=$('form')
 const uid=()=>crypto.randomUUID()
@@ -226,7 +226,8 @@ function preview(){
   const select=form.elements.what
   function compare(){
     const at=now(),i=choices().find(i=>i.id===select.value)
-    const w=i.mode?null:i.windows.filter(w=>!todayEvents().some(e=>e.slot===w.id)).sort((a,b)=>Math.abs(a.pref-at)-Math.abs(b.pref-at))[0]
+    const available=i.mode?[]:i.windows.filter(w=>!todayEvents().some(e=>e.slot===w.id))
+    const w=matchingWindow(available,at)||available.sort((a,b)=>Math.abs(a.pref-at)-Math.abs(b.pref-at))[0]
     if(!i.mode&&!w){$('#impact').innerHTML=notice('Alle vensters zijn geregistreerd.');return}
     const p=project(cfg,[...db.events,makeEvent(i,at,w?.id)],day,at)
     const before=project(cfg,db.events,day,at)
@@ -262,7 +263,9 @@ document.addEventListener('click',e=>{
     if(!i.mode){
       const available=i.windows.filter(w=>!todayEvents().some(e=>e.slot===w.id))
       if(!available.length)return flash('Alle vensters zijn geregistreerd.')
-      return editEvent(id,available.find(w=>w.start<=now()&&w.end>=now())?.id)
+      const time=now(),match=matchingWindow(available,time)
+      if(match)return saveEvent(makeEvent(i,time,match.id))
+      return editEvent(id,available[0].id)
     }
     saveEvent(makeEvent(i,now()))
   }
