@@ -61,7 +61,9 @@ export function plan(config,events,day,now,pins={}){
     let ab=gap(a,b,config.rules),ba=gap(b,a,config.rules)
     if(!ab&&!ba) continue
     // Simultaneous events cannot satisfy a strictly positive one-sided gap.
-    pairs.push([i,j,ab||1,ba||1])
+    // Interchangeable daily occurrences are ordered to avoid factorial search.
+    const ordered=j<open.length && a.item===b.item && a.id.startsWith('auto-') && b.id.startsWith('auto-')
+    pairs.push([i,j,ab||1,ordered?Infinity:ba||1])
   }
   let budget=2000000, reason=''
   function solve(B,orders=new Map()){
@@ -75,7 +77,7 @@ export function plan(config,events,day,now,pins={}){
         if(a[1]+x<=b[0]||b[1]+y<=a[0]) continue
         const left=orders.get(p)!==false && a[0]+x<=b[1],right=orders.get(p)!==true && b[0]+y<=a[1]
         if(!left&&!right){
-          reason=nodes[i].name+' en '+nodes[j].name+' passen niet meer samen. '+(x===y?'Minimale afstand '+x+' min.':'Benodigde afstand in deze volgorde '+x+' min, andersom '+y+' min.')
+          reason=nodes[i].name+' en '+nodes[j].name+' passen niet meer samen. '+(x===y||y===Infinity?'Minimale afstand '+x+' min.':'Benodigde afstand in deze volgorde '+x+' min, andersom '+y+' min.')
           return null
         }
         if(left&&right){choice??=p;continue}

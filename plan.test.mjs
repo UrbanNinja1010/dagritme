@@ -65,3 +65,50 @@ test('dashboard accepts the full browser clock string',()=>{
   assert.ok(Number.isInteger(minutes(new Date().toTimeString())))
   assert.equal(plan(config,[],day,minutes('00:10:01 GMT+0100')).rows.length,2)
 })
+
+import {project,eating} from './docs/flow.mjs'
+const drug={id:'A',name:'A',med:true,mode:'interval',every:360,windows:[]}
+const flow={items:[drug],rules:[rule('before',30),rule('after',60)]}
+const dose={...snack,med:true,item:'A',name:'A',id:'d'}
+test('rolling intervals, projected eating blocks and inclusive boundaries',()=>{
+  const p=project(flow,[dose],day,485)
+  assert.deepEqual(p.rows.map(r=>r.time),[840,1200,1560])
+  assert.deepEqual(p.ranges,[[510,780],[870,1140],[1230,1439]])
+  assert.equal(project(flow,[dose,{...snack,time:780}],day,780).issues.length,0)
+  assert.ok(project(flow,[dose,{...snack,time:781}],day,781).issues.length)
+})
+test('actual time replaces projection and shifts remaining intervals',()=>{
+  const p=project(flow,[dose,{...dose,id:'x',time:855}],day,855)
+  assert.deepEqual(p.rows.map(r=>r.time),[1215,1575])
+  assert.equal(p.ranges[0][0],885)
+})
+test('tomorrow and yesterday constrain today',()=>{
+  assert.equal(project(flow,[{...dose,time:1430,day:'2026-12-20'}],day,0).ranges[0][0],20)
+  assert.equal(project(flow,[{...dose,time:1100}],day,1100).ranges.at(-1)[1],1400)
+})
+test('no invented time for a daily total, absent anchor or missed interval',()=>{
+  const c={...flow,items:[{...drug,mode:'daily',count:3}]}
+  const p=project(c,[snack],day,480)
+  assert.equal(p.rows.length,0)
+  assert.equal(p.counts[0].bound,540)
+  assert.equal(project(flow,[],day,0).rows.length,0)
+  assert.ok(project(flow,[dose],day,841).issues.length)
+})
+test('daily minimum interval and eating move earliest remaining times',()=>{
+  const c={items:[{...drug,mode:'daily',count:3}],rules:[...flow.rules,rule('between',240,'A')]}
+  const p=project(c,[dose,{...snack,time:710}],day,710)
+  assert.deepEqual(p.rows.map(r=>r.time),[770,1010])
+  assert.deepEqual(project(c,[dose],day,710).rows.map(r=>r.time),[720,960])
+  assert.ok(project(c,[dose],day,1300).issues.length)
+})
+test('combined gaps and overlapping food restrictions',()=>{
+  const c={items:[drug,{...drug,id:'B',name:'B'}],rules:[...flow.rules,rule('between',120,'B'),{kind:'before',a:'B',value:90},{kind:'after',a:'B',value:40}]}
+  const b={...dose,id:'b',item:'B',name:'B',time:530}
+  assert.ok(project(c,[dose,b],day,530).issues.length)
+  assert.deepEqual(eating([dose,b],c.rules,490),[[620,1439]])
+})
+test('old meal windows are ignored, existing medication windows remain',()=>{
+  const p=project(config,[],day,400)
+  assert.deepEqual(p.rows.map(r=>r.name),['A'])
+  assert.deepEqual(p.ranges,[[400,435],[510,1439]])
+})
