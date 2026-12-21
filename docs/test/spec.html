@@ -1,0 +1,54 @@
+<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dagritme Test · JSON-specificatie v1</title><link rel="stylesheet" href="style.css">
+<header><div class="brand">Dagritme <em>TEST</em></div><a href="./">Terug naar de app</a></header>
+<main><h1>Medicijninstellingen</h1><p>JSON · versie 1 · UTF-8 · maximaal 256 KiB</p>
+<p>Alleen instellingen. De app importeert geen registraties, dagplannen, uitzonderingen, persoonsgegevens of meldingen. Het bestand is leesbaar voor iedereen die het heeft. Deel met een AI alleen wat je wilt delen.</p>
+<h2>Opdracht voor een AI</h2>
+<div class="card">Zet uitsluitend de door mij bevestigde afspraken om naar Dagritme JSON versie 1 volgens deze specificatie. Verzin geen medicatie, tijden, dosis, tussenpoos of eetregel. Vraag eerst om verduidelijking als iets ontbreekt, tegenstrijdig is of niet in dit formaat past. Gebruik 0 alleen als is bevestigd dat een optionele regel niet geldt. Geef daarna alleen het JSON-object zonder Markdown. Controleer alle id’s, tijdvensters en eenheden. Gebruik geen waarden uit het fictieve voorbeeld voor mijn schema.</div>
+<h2>Bestandsindeling</h2>
+<p>Alle genoemde velden zijn verplicht. Geen extra velden, dubbele sleutels, opmerkingen of null. Alle tijden zijn lokaal, in hele minuten. Schrijf getallen zonder aanhalingstekens.</p>
+<ul><li><b>versie</b> is het getal 1.</li><li><b>medicijnen</b> is een lijst van 1 t/m 64 objecten.</li><li><b>afstanden</b> is een lijst, eventueel leeg. Per paar één object <code>{"a":"m1","b":"m2","minuten":90}</code>. Twee verschillende bestaande id’s, beide richtingen, 1 t/m 1440 minuten.</li></ul>
+<h2>Velden per medicijn</h2>
+<dl><dt>id</dt><dd>Unieke tekst van 1 t/m 40 tekens. Begin met een Latijnse letter. Daarna ook cijfers, _ en - toegestaan. Alleen voor verwijzingen in dit bestand.</dd>
+<dt>naam</dt><dd>Uniek, 1 t/m 60 tekens, zonder spaties aan begin of einde. Dezelfde naam koppelt aan bestaande registraties. Verander de naam niet voor hetzelfde middel.</dd>
+<dt>schema</dt><dd>Kies precies één van de drie vormen hieronder.</dd>
+<dt>tussenDoses</dt><dd>Minimale tijd tussen innames van hetzelfde middel, ook over middernacht. Bij interval altijd 0.</dd>
+<dt>naEten</dt><dd>Minimaal wachten na eten vóór een inname.</dd>
+<dt>naInname</dt><dd>Minimaal wachten na de inname vóór eten.</dd>
+<dt>etenBinnen</dt><dd>Uiterste tijd om te eten, vanaf de inname. Indien actief minstens naInname. Ook een snack telt. Zonder wachttijd begint het blok de volgende minuut.</dd></dl>
+<p>De vier tijdregels zijn gehele getallen van 0 t/m 1440 minuten. 0 schakelt de betreffende regel uit. Regels voor eten zijn onafhankelijk.</p>
+<h2>Drie soorten schema’s</h2>
+<pre>{"type":"dag","aantal":2}</pre><p>1 t/m 24 per kalenderdag. Zonder tussenpoos geen automatische tijden.</p>
+<pre>{"type":"interval","minuten":480}</pre><p>Elke 1 t/m 1440 minuten gerekend vanaf de laatste werkelijke inname, ook ’s nachts. Een interval is geen dagtotaal.</p>
+<pre>{"type":"vensters","tijden":[
+  {"van":"07:00","voorkeur":"08:00","tot":"09:00"}
+]}</pre><p>1 t/m 64 vensters, één per dosis. HH:MM van 00:00 t/m 23:59. Van ≤ voorkeur ≤ tot, op dezelfde dag. De planner verwerkt maximaal 64 berekende innames.</p>
+<h2>Fictief voorbeeld</h2><p>Alleen om de import te testen. Laat eigen afspraken controleren door de apotheker.</p><a download href="voorbeeld.json">voorbeeld.json downloaden</a><pre>
+{
+  "versie": 1,
+  "medicijnen": [
+    {
+      "id": "m1",
+      "naam": "Voorbeeld A",
+      "schema": {"type": "vensters", "tijden": [
+        {"van": "07:00", "voorkeur": "08:00", "tot": "09:00"},
+        {"van": "16:00", "voorkeur": "17:00", "tot": "19:00"}
+      ]},
+      "tussenDoses": 360,
+      "naEten": 0,
+      "naInname": 30,
+      "etenBinnen": 60
+    },
+    {
+      "id": "m2",
+      "naam": "Voorbeeld B",
+      "schema": {"type": "dag", "aantal": 2},
+      "tussenDoses": 240,
+      "naEten": 20,
+      "naInname": 0,
+      "etenBinnen": 0
+    }
+  ],
+  "afstanden": [{"a":"m1", "b":"m2", "minuten":90}]
+}
+</pre></main></html>

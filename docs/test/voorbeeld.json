@@ -1,0 +1,27 @@
+{
+  "versie": 1,
+  "medicijnen": [
+    {
+      "id": "m1",
+      "naam": "Voorbeeld A",
+      "schema": {"type": "vensters", "tijden": [
+        {"van": "07:00", "voorkeur": "08:00", "tot": "09:00"},
+        {"van": "16:00", "voorkeur": "17:00", "tot": "19:00"}
+      ]},
+      "tussenDoses": 360,
+      "naEten": 0,
+      "naInname": 30,
+      "etenBinnen": 60
+    },
+    {
+      "id": "m2",
+      "naam": "Voorbeeld B",
+      "schema": {"type": "dag", "aantal": 2},
+      "tussenDoses": 240,
+      "naEten": 20,
+      "naInname": 0,
+      "etenBinnen": 0
+    }
+  ],
+  "afstanden": [{"a":"m1", "b":"m2", "minuten":90}]
+}
