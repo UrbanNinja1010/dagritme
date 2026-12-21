@@ -120,3 +120,59 @@ test('quick log only auto-selects an unambiguous active dose window',()=>{
   assert.equal(matchingWindow(windows,600).id,'two')
   assert.equal(matchingWindow(windows,601),null)
 })
+
+import {linkWindows} from './docs/flow.mjs'
+const fixedMed={...A,mode:'windows',eatWithin:60,windows:[{id:'one',start:420,pref:480,end:540},{id:'two',start:900,pref:960,end:1020}]}
+const timed={items:[fixedMed],rules:[rule('before',30)]}
+test('legacy missing and stale links are resolved by time, with inclusive endpoints',()=>{
+  for(const time of [420,480,540]){
+    const facts=[Object.freeze({...dose,time,slot:'two'})]
+    assert.equal(linkWindows(timed,facts,day)[0].slot,'one')
+    const p=project(timed,facts,day,time)
+    assert.deepEqual(p.warnings,[])
+    assert.deepEqual(p.rows.map(r=>r.id),['two'])
+    assert.equal(facts[0].slot,'two')
+  }
+  assert.equal(linkWindows(timed,[dose],day)[0].slot,'one')
+  assert.equal(linkWindows(timed,[{...dose,time:960,slot:'one'}],day)[0].slot,'two')
+  assert.match(project(timed,[{...dose,time:541,slot:'one'}],day,541).warnings[0],/buiten/)
+})
+test('unambiguous projected and logged eating requirements use the same boundaries',()=>{
+  const p=project(timed,[dose],day,480)
+  assert.deepEqual(p.required.map(r=>r.options),[[[510,540]],[[990,1020]]])
+  for(const time of [510,540])assert.equal(project(timed,[dose,{...snack,time}],day,time).required.length,1)
+  assert.equal(project(timed,[dose,{...snack,time:509}],day,509).required.length,2)
+  assert.deepEqual(project(timed,[dose],day,540).required[0].options,[[540,540]])
+  assert.match(project(timed,[dose,{...snack,time:541}],day,541).warnings.join(' '),/Geen eten/)
+})
+test('a meal deadline can shift a flexible dose, never a fixed one',()=>{
+  const c={items:[fixedMed,{...B,windows:[{id:'b',start:530,pref:530,end:600}]}],rules:[...timed.rules,{kind:'after',a:'B',value:60},{kind:'before',a:'B',value:60}]}
+  const p=project(c,[dose],day,480)
+  assert.equal(p.rows[0].time,570)
+  assert.deepEqual(p.required[0].options,[[510,510]])
+  c.items[1].windows[0].end=550
+  const conflict=project(c,[dose],day,480)
+  assert.ok(conflict.issues.length)
+  assert.equal(conflict.ranges.length,0)
+  assert.equal(conflict.required[0].end,540)
+})
+test('meal deadlines cross midnight and survive without upcoming dose times',()=>{
+  const c={items:[{...drug,mode:'daily',count:1,eatWithin:60}],rules:timed.rules}
+  assert.deepEqual(project(c,[{...dose,time:1430}],day,1430).required[0].options,[[1460,1490]])
+  const yesterday={...dose,day:'2026-12-20',time:1430}
+  assert.deepEqual(project(c,[yesterday],day,1).required[0].options,[[20,50]])
+  assert.equal(project(c,[yesterday,{...snack,time:20}],day,20).required.length,0)
+})
+test('flexible eating deadlines match exhaustive search across two medicines',()=>{
+  const base=600
+  for(let offset=0;offset<=7;offset++)for(let pre=0;pre<=4;pre++)for(let post=0;post<=4;post++){
+    const c={items:[{...item('A',base,base+2,base+3),eatWithin:4},item('B',base+offset,base+offset,base+offset+1)],
+      rules:[rule('before',2),{kind:'after',a:'B',value:pre},{kind:'before',a:'B',value:post},rule('between',2,'B')]}
+    let possible=false
+    for(let a=base;a<=base+3;a++)for(let b=base+offset;b<=base+offset+1;b++)for(let t=a+2;t<=a+4;t++)
+      if(Math.abs(a-b)>=2&&(!pre&&!post||t<b&&b-t>=pre||t>b&&t-b>=post))possible=true
+    const p=project(c,[],day,base)
+    assert.equal(!p.issues.length,possible,JSON.stringify({offset,pre,post,p}))
+    if(possible)assert.ok(p.required[0].options.length)
+  }
+})

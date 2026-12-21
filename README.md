@@ -6,6 +6,12 @@
 - Tik bij **Vandaag** op een medicijn of **Gegeten**. Snacks tellen ook als eten. Via **Eerder** of **Historie** registreer je achteraf. Tik op een registratie om de tijd te corrigeren.
 - Groene blokken tonen de tijdstippen waarop eten past bij de bekende innames en de projectie. **Wat als?** rekent eten of een inname op dit moment door zonder op te slaan.
 
+## Verplicht eten na een inname
+
+Vul bij **Medicatie → Eten** desgewenst ook **Na inname eten binnen** in. Beide termijnen beginnen bij de inname. Bij 08.00 uur, 30 minuten wachten en binnen 1 uur eten is het verplichte blok 08.30 t/m 09.00 uur. Zonder minimum geldt de eerste minuut ná de inname als begin. De app rekent in hele minuten.
+
+Een registratie via **Gegeten** in het blok voldoet aan de regel. Ook snacks tellen mee. Eén registratie kan meerdere overlappende verplichtingen vervullen. Bij een verstreken termijn zonder registratie verschijnt een melding. Het tijdstip van een werkelijk geregistreerde inname blijft altijd staan. Flexibele innames kunnen binnen hun vensters opschuiven om ruimte te maken voor eten. Controleer bij een blok na middernacht de planning opnieuw op de nieuwe dag.
+
 ## Hoe de vooruitblik werkt
 
 Een vast interval loopt vanaf de laatste geregistreerde inname, ook 's nachts. De app gebruikt vandaag en gisteren. Als het volgende moment voorbij is, stopt de projectie. Er wordt geen inhaaldosis voorgesteld. Bij een dagtotaal zonder tussenpoos toont de app alleen de resterende hoeveelheid en eventuele wachttijd na registraties. Met een minimale tussenpoos zoekt de planner een mogelijke verdeling vanaf nu. Dat zijn vroege mogelijkheden, geen voorgeschreven tijden. Bij vaste vensters blijft de ingestelde voorkeur leidend waar mogelijk.

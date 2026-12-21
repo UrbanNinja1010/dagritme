@@ -1,5 +1,5 @@
 const prefix='dagritme:'+self.registration.scope+':'
-const cache=prefix+'4'
+const cache=prefix+'5'
 const files=['./','index.html','app.mjs','plan.mjs','flow.mjs','style.css','icon.svg','manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil(caches.open(cache).then(c=>c.addAll(files.map(f=>new Request(new URL(f,self.registration.scope),{cache:'reload'}))))))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(prefix)&&k!==cache).map(k=>caches.delete(k)))).then(()=>self.clients.claim())))

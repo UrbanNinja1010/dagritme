@@ -1,4 +1,4 @@
-import {project,delay,label,matchingWindow} from './flow.mjs'
+import {project,delay,label,matchingWindow,hasWindows,linkWindows} from './flow.mjs'
 import {clock,minutes,dateKey,shift} from './plan.mjs'
 const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog'), form=$('form')
 const uid=()=>crypto.randomUUID()
@@ -59,6 +59,7 @@ function configure(change){
   })
 }
 function show(heading,body,save,submit='Opslaan'){
+  form.oninput=null
   form.innerHTML='<div class="between"><h2>'+esc(heading)+'</h2>'+btn('close','✕','plain','Sluiten')+'</div>'+body+
     '<div role="alert" id="error"></div>'+(save?'<div class="actions"><button class="primary">'+submit+'</button></div>':'')
   form.onsubmit=e=>{e.preventDefault();save?.(Object.fromEntries(new FormData(form)))}
@@ -70,16 +71,30 @@ const timeField=(name,label,value)=>'<label>'+label+'<input type="time" required
 const option=(id,t,selected)=>'<option value="'+id+'" '+(id===selected?'selected':'')+'>'+esc(t)+'</option>'
 const dot=(med,done=false)=>'<span class="dot '+(done?'done':med?'med':'')+'">'+icon(done?'check':med?'pill':'food')+'</span>'
 const meds=()=>cfg.items.filter(i=>i.med)
-const todayEvents=()=>db.events.filter(e=>e.day===activeDay).sort((a,b)=>a.time-b.time)
+const todayEvents=()=>linkWindows(cfg,db.events,activeDay).filter(e=>e.day===activeDay).sort((a,b)=>a.time-b.time)
 const duration=m=>[Math.floor(m/60)?Math.floor(m/60)+' uur':'',m%60?m%60+' min':''].filter(Boolean).join(' ')
 const modeText=i=>i.mode==='daily'?i.count+'× per dag':i.mode==='interval'?'Elke '+duration(i.every):i.windows.map(range).join(', ')
 const summary=r=>r.mode==='daily'?'Op z’n vroegst':r.mode==='interval'?'Volgens interval':'Gepland'
-const foodRange=([l,h])=>clock(l)+' – '+clock(h)
+const foodRange=([l,h])=>l===h?label(l):label(l)+' – '+label(h)
+function foodBands(p){
+  let free=p.ranges
+  const bands=[]
+  for(const r of p.required){
+    if(p.issues.length)continue
+    for(const [time,end] of r.options){
+      bands.push({time,end,eat:true,required:r})
+      free=free.flatMap(([l,h])=>[[l,Math.min(h,time-1)],[Math.max(l,end+1),h]]).filter(([l,h])=>l<=h)
+    }
+  }
+  return bands.concat(free.map(([time,end])=>({time,end,eat:true}))).sort((a,b)=>a.time-b.time)
+}
 function headline(p,at){
-  const first=p.ranges[0],next=p.rows[0]
-  const text=p.issues.length?'Onzeker':!first?'Geen ruimte':first[0]===at?'Nu':clock(first[0])
-  const sub=p.issues.length?'Controleer je schema':!first?'Vandaag geen eetruimte':(first[0]===at?'Tot en met ':'Vanaf '+clock(first[0])+' t/m ')+clock(first[1])
+  const band=foodBands(p)[0],next=p.rows[0]
+  const first=band&&[band.time,band.end],due=p.required[0]
+  const text=p.issues.length?'Onzeker':!first?'Geen ruimte':first[0]===at?'Nu':label(first[0])
+  const sub=p.issues.length?'Controleer je schema':!first?'Vandaag geen eetruimte':(first[0]===at?'Tot en met ':'Vanaf '+label(first[0])+' t/m ')+label(first[1])
   return '<div class="hero">'+land+'<div class="eyebrow">Wanneer kan ik eten?</div><strong>'+text+'</strong><small>'+sub+'</small></div>'+
+    (due?'<div class="due"><b>'+esc(due.name)+' · '+(due.actual?'Eten verplicht':'Eten bij geplande inname')+'</b><br>'+(p.issues.length?'Uiterlijk '+label(due.end)+' · controleer het conflict':due.options.map(foodRange).join(' of '))+'</div>':'')+
     '<div class="next">'+dot(true)+'<div class="grow"><small>Volgende inname</small><b>'+esc(next?.name||(p.issues.length?'Controle nodig':'Geen tijd berekend'))+'</b></div>'+
     (next?'<div class="right"><b>'+label(next.time)+'</b><small>'+summary(next)+'</small></div>':'')+'</div>'+
     p.issues.map(notice).join('')+p.warnings.map(notice).join('')+
@@ -89,12 +104,13 @@ function headline(p,at){
 function timeline(p,at){
   const entries=todayEvents().map(e=>({...e,logged:true}))
   if(p){
-    entries.push(...p.rows,...p.ranges.map(([time,end])=>({time,end,eat:true})),...p.missed.map(s=>({...s,miss:true,time:s.end})))
+    entries.push(...p.rows,...foodBands(p),...p.missed.map(s=>({...s,miss:true,time:s.end})))
     entries.push({time:at,marker:true})
   }
   const rank=e=>e.logged?0:e.marker?1:2
   return '<div class="track">'+entries.sort((a,b)=>a.time-b.time||rank(a)-rank(b)).map(e=>{
     if(e.marker)return '<div class="marker">Nu · '+clock(at)+'</div>'
+    if(e.required)return '<div class="band due">'+icon('food')+'<b>'+foodRange([e.time,e.end])+'</b><span>Eten verplicht · '+esc(e.required.name)+(e.required.actual?'':' (gepland)')+(e.required.options.length>1?' · kies één blok':'')+'</span></div>'
     if(e.eat)return '<div class="band">'+icon('food')+'<b>'+foodRange([e.time,e.end])+'</b> Ruimte om te eten</div>'
     const sub=e.logged?(e.skip?'Gemist':e.corrected?'Gecorrigeerd':'Geregistreerd'):e.miss?'Venster voorbij · niet geregistreerd':summary(e)
     const inner='<span class="time">'+label(e.time)+'</span>'+dot(e.med,e.logged&&!e.skip)+'<span class="grow"><b>'+esc(e.name)+'</b><small>'+sub+'</small></span>'
@@ -119,7 +135,7 @@ function home(){
 function settings(){
   return '<h1>Medicatie</h1><p>Stel per medicijn de herhaling en wachttijden in.</p>'+meds().map(i=>{
     const a=delay(cfg.rules,i.id,'after'),b=delay(cfg.rules,i.id,'before'),g=delay(cfg.rules,i.id,'between')
-    return btn('item:'+i.id,dot(true)+'<span class="grow"><b>'+esc(i.name)+'</b><small>'+modeText(i)+(g?' · minimaal '+duration(g)+' ertussen':'')+'</small><small>'+[a?'Na eten '+duration(a)+' wachten':'',b?'Na inname '+duration(b)+' wachten met eten':''].filter(Boolean).join(' · ')+'</small></span>'+icon('right'),'entry')
+    return btn('item:'+i.id,dot(true)+'<span class="grow"><b>'+esc(i.name)+'</b><small>'+modeText(i)+(g?' · minimaal '+duration(g)+' ertussen':'')+'</small><small>'+[a?'Na eten '+duration(a)+' wachten':'',b?'Na inname '+duration(b)+' wachten met eten':'',i.eatWithin?'Binnen '+duration(i.eatWithin)+' eten':''].filter(Boolean).join(' · ')+'</small></span>'+icon('right'),'entry')
   }).join('')+btn('item',icon('plus')+' Medicijn toevoegen','primary')+
   (meds().length>1?'<h2>Tussen medicijnen</h2>'+cfg.rules.filter(r=>r.kind==='between'&&r.a!==r.b).map(r=>btn('pair:'+r.id,'<span class="grow">'+esc([r.a,r.b].map(id=>meds().find(i=>i.id===id)?.name).join(' en '))+'<small>Minimaal '+duration(r.value)+' ertussen</small></span>'+icon('edit'),'entry')).join('')+btn('pair',icon('plus')+' Tussenpoos instellen'):'')
 }
@@ -138,7 +154,7 @@ function period(key,text,m=0){
 const read=(v,key)=>Number(v[key+0]||0)*60+Number(v[key+1]||0)
 function editItem(id){
   const old=meds().find(i=>i.id===id),mode=old?(old.mode||'windows'):'daily'
-  const win=w=>'<div class="card" data-id="'+(w?.id||uid())+'"><div class="row">'+timeField('start','Vanaf',w?.start)+timeField('pref','Voorkeur',w?.pref)+timeField('end','Tot',w?.end)+'</div>'+btn('remove','Verwijder venster','plain')+'</div>'
+  const win=w=>'<div class="card" data-id="'+(w?.id||uid())+'"><div class="row">'+timeField('start','Vanaf',w?.start)+timeField('pref','Voorkeur',w?.pref)+timeField('end','T/m',w?.end)+'</div>'+btn('remove','Verwijder venster','plain')+'</div>'
   const field=(k,t)=>period(k,t,delay(cfg.rules,id,k))
   show(old?'Medicijn wijzigen':'Medicijn toevoegen','<label>Naam<input name="name" required maxlength="60" value="'+esc(old?.name||'')+'"></label><label>Hoe vaak?<select name="mode">'+
     Object.entries({daily:'Aantal keer per dag',interval:'Om de zoveel uur',windows:'Vaste tijdvensters'}).map(([k,t])=>option(k,t,mode)).join('')+'</select></label>'+
@@ -147,6 +163,7 @@ function editItem(id){
     '<section id="windows"><div id="list">'+(old?.windows?.length?old.windows:[null]).map(win).join('')+'</div>'+btn('more','+ Venster')+'</section>'+
     '<div id="gap">'+field('between','Minimaal tussen twee doses')+'</div><h2>Eten</h2><small>Laat leeg als er geen wachttijd geldt.</small>'+
     field('after','Na eten wachten met innemen')+field('before','Na inname wachten met eten')+
+    period('limit','Na inname eten binnen',old?.eatWithin)+'<small>Optioneel. Beide tijden tellen vanaf de inname. Ook een snack telt als eten.</small><p id="example"></p>'+
     (old?btn('delete','Medicijn verwijderen','danger'):''),
     v=>{
       const name=v.name.trim(),item=id||uid(),every=read(v,'every')
@@ -157,15 +174,24 @@ function editItem(id){
       }):[]
       if(v.mode==='windows'&&(!windows.length||windows.some(w=>w.start>w.pref||w.pref>w.end)))return error('Controleer de volgorde binnen elk venster.')
       if(v.mode==='interval'&&(!every||every>1440))return error('Vul een interval in van maximaal 24 uur.')
+      const eatWithin=read(v,'limit')
+      if(eatWithin>1440)return error('De uiterste eettijd is maximaal 24 uur.')
+      if(eatWithin&&eatWithin<read(v,'before'))return error('De uiterste eettijd valt vóór het einde van de wachttijd.')
       const rules=['before','after','between'].map(kind=>({id:uid(),a:item,b:kind==='between'?item:null,kind,value:read(v,kind)})).filter(r=>r.value)
       if(rules.some(r=>r.value>1440))return error('Wachttijden zijn maximaal 24 uur.')
       configure(c=>{
-        const entry={id:item,med:true,name,mode:v.mode,windows,count:Number(v.count)||null,every:every||null}
+        const entry={id:item,med:true,name,mode:v.mode,eatWithin,windows,count:Number(v.count)||null,every:every||null}
         if(old)c.items[c.items.findIndex(i=>i.id===id)]=entry
         else c.items.push(entry)
         c.rules=c.rules.filter(r=>r.a!==item||(r.kind==='between'&&r.b!==item)).concat(rules)
       })
     })
+  const example=()=>{
+    const v=Object.fromEntries(new FormData(form)),min=read(v,'before'),max=read(v,'limit')
+    $('#example').textContent=!max?'':min>max?'De wachttijd is langer dan de eettermijn.':'Bij inname om 08:00 moet je '+(min?'van '+label(480+min)+' t/m ':'uiterlijk om ')+label(480+max)+' eten.'
+  }
+  form.oninput=example
+  example()
   const select=form.elements.mode
   select.onchange=()=>{
     for(const k of ['daily','interval','windows','gap']){
@@ -203,22 +229,43 @@ function makeEvent(i,t,slot){
 }
 function saveEvent(event){
   if(event.day===day&&event.time>now())return error('Dit tijdstip ligt in de toekomst.')
+  const i=meds().find(m=>m.id===event.item)
+  if(hasWindows(i)){
+    const open=i.windows.filter(w=>!todayEvents().some(e=>e.id!==event.id&&e.slot===w.id))
+    const matches=open.filter(w=>w.start<=event.time&&event.time<=w.end)
+    if(matches.length===1)event.slot=matches[0].id
+    else if(matches.length&&!matches.some(w=>w.id===event.slot))return error('Kies het juiste venster voor dit tijdstip.')
+    else if(!matches.length&&!open.some(w=>w.id===event.slot))return error('Kies het venster dat bij deze inname hoort.')
+  }
   const duplicate=todayEvents().some(e=>e.id!==event.id&&!e.skip&&e.item===event.item&&e.time===event.time)
   if(duplicate){dialog.open?error('Dit tijdstip is al geregistreerd.'):flash('Al geregistreerd op dit tijdstip.');return}
   update(c=>{c.events=c.events.filter(e=>e.id!==event.id);c.events.push(event)},event.name+' · '+clock(event.time))
 }
 function editEvent(item,slot,old){
-  const options=choices().flatMap(i=>i.mode?[{i}]:i.windows.filter(w=>!todayEvents().some(e=>e.slot===w.id)).map(w=>({i,w})))
+  const options=choices().flatMap(i=>!hasWindows(i)?[{i}]:i.windows.filter(w=>!todayEvents().some(e=>e.slot===w.id)).map(w=>({i,w})))
   const selected=options.findIndex(o=>o.i.id===item&&(!slot||o.w?.id===slot))
-  const fields=old?'<p>'+esc(old.name)+'</p>':'<label>Wat heb je gedaan?<select name="choice">'+options.map(({i,w},k)=>option(k,i.name+(w?' · '+range(w):''),selected)).join('')+'</select></label>'
+  const med=old&&meds().find(i=>i.id===old.item)
+  const picker=hasWindows(med)?'<label>Venster<select name="window">'+med.windows.filter(w=>!todayEvents().some(e=>e.id!==old.id&&e.slot===w.id)).map(w=>option(w.id,range(w),old.slot)).join('')+'</select></label>':''
+  const fields=old?'<p>'+esc(old.name)+'</p>'+picker:'<label>Wat heb je gedaan?<select name="choice">'+options.map(({i,w},k)=>option(k,i.name+(w?' · '+range(w):''),selected)).join('')+'</select></label>'
   show(old?'Tijd corrigeren':'Registreren',fields+title(activeDay)+timeField('time','Tijdstip',old?.time??(activeDay===day?now():null))+
     (old?btn('delete','Registratie verwijderen','danger'):''),
     v=>{
       const time=minutes(v.time)
-      if(old)return saveEvent({...old,corrected:true,skip:false,time})
+      if(old)return saveEvent({...old,slot:v.window||old.slot,corrected:true,skip:false,time})
       const {i,w}=options[Number(v.choice)]
       saveEvent(makeEvent(i,time,w?.id))
     })
+  form.elements.time.oninput=()=>{
+    const t=minutes(form.elements.time.value)
+    const sel=form.elements.choice
+    const i=old?med:options[Number(sel.value)].i
+    if(!hasWindows(i))return
+    const w=matchingWindow(i.windows.filter(w=>!todayEvents().some(e=>e.id!==old?.id&&e.slot===w.id)),t)
+    if(w){
+      if(old)form.elements.window.value=w.id
+      else sel.value=String(options.findIndex(o=>o.w?.id===w.id))
+    }
+  }
   form.onclick=e=>{if(e.target.dataset.act==='delete'&&confirm('Registratie verwijderen?'))update(c=>c.events=c.events.filter(r=>r.id!==old.id),'Registratie verwijderd')}
 }
 function preview(){
@@ -226,9 +273,9 @@ function preview(){
   const select=form.elements.what
   function compare(){
     const at=now(),i=choices().find(i=>i.id===select.value)
-    const available=i.mode?[]:i.windows.filter(w=>!todayEvents().some(e=>e.slot===w.id))
+    const available=!hasWindows(i)?[]:i.windows.filter(w=>!todayEvents().some(e=>e.slot===w.id))
     const w=matchingWindow(available,at)||available.sort((a,b)=>Math.abs(a.pref-at)-Math.abs(b.pref-at))[0]
-    if(!i.mode&&!w){$('#impact').innerHTML=notice('Alle vensters zijn geregistreerd.');return}
+    if(hasWindows(i)&&!w){$('#impact').innerHTML=notice('Alle vensters zijn geregistreerd.');return}
     const p=project(cfg,[...db.events,makeEvent(i,at,w?.id)],day,at)
     const before=project(cfg,db.events,day,at)
     const diff=meds().map(m=>{
@@ -256,11 +303,11 @@ document.addEventListener('click',e=>{
   if(a==='item')editItem(id)
   if(a==='pair')editPair(id)
   if(a==='past')editEvent(id,slot)
-  if(a==='event')editEvent(null,null,db.events.find(r=>r.id===id))
+  if(a==='event')editEvent(null,null,todayEvents().find(r=>r.id===id))
   if(a==='preview')preview()
   if(a==='log'){
     const i=choices().find(i=>i.id===id)
-    if(!i.mode){
+    if(hasWindows(i)){
       const available=i.windows.filter(w=>!todayEvents().some(e=>e.slot===w.id))
       if(!available.length)return flash('Alle vensters zijn geregistreerd.')
       const time=now(),match=matchingWindow(available,time)

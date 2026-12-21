@@ -33,7 +33,7 @@ export function plan(config,events,day,now,pins={}){
   const warnings=[]
   for(const a of fixed.filter(e=>e.day===day)){
     const s=all.find(s=>s.id===a.slot)
-    if(s && (a.time<s.start||a.time>s.end)) warnings.push(a.name+' is buiten het venster geregistreerd.')
+    if(s && (a.time<s.start||a.time>s.end)) warnings.push(a.name+' om '+clock(a.time)+' valt buiten het venster '+clock(s.start)+' – '+clock(s.end)+'.')
     for(const b of fixed){
       if(a===b||b.time>a.time||(b.time===a.time && a.id>b.id)) continue
       const g=b.time===a.time?Math.max(gap(a,b,config.rules),gap(b,a,config.rules)):gap(b,a,config.rules)
@@ -44,6 +44,23 @@ export function plan(config,events,day,now,pins={}){
   const start=new Date(day+'T00:00')
   if((new Date(shift(day,1)+'T00:00')-start)!==86400000 || start.getTimezoneOffset()!==new Date(shift(day,-1)+'T00:00').getTimezoneOffset())
     return fail('Rond de klokverzetting is de tijdsafstand onzeker. Automatische planning is gepauzeerd.')
+  // A required food event is a feasibility constraint, never a registration.
+  // Its bounds move together with a flexible planned dose.
+  const realCount=open.length, links=[]
+  const limits=new Map(config.items.filter(i=>i.med&&i.eatWithin).map(i=>[i.id,i.eatWithin]))
+  for(const [index,d] of [...open,...fixed].entries()){
+    const max=limits.get(d.item)
+    if(!max)continue
+    const min=Math.max(1,gap(d,{med:false},config.rules))
+    const logged=index>=realCount
+    if(logged&&fixed.some(e=>!e.med&&e.time>=d.time+min&&e.time<=d.time+max))continue
+    const start=logged?d.time:Math.max(now,d.start), end=logged?d.time:d.end
+    if(start>=1440||end+max<now)continue
+    if(max<min)return fail(d.name+' · De wachttijd is langer dan de uiterste eettijd.')
+    const meal=open.length
+    open.push({id:'food-'+meal,med:false,name:'Eten na '+d.name,start:start+min,end:end+max})
+    if(!logged)links.push([index,meal,min,Infinity],[meal,index,-max,Infinity])
+  }
   // Each pair permits a before or after ordering. Propagate bounds on forced
   // orders, then search remaining orders. No partial schedule on timeout.
   const nodes=[...open,...fixed]
@@ -55,7 +72,7 @@ export function plan(config,events,day,now,pins={}){
       bounds[i]=[t,t]
     }
   }
-  const pairs=[]
+  const pairs=[...links]
   for(let i=0;i<open.length;i++) for(let j=i+1;j<nodes.length;j++){
     const a=nodes[i], b=nodes[j]
     let ab=gap(a,b,config.rules),ba=gap(b,a,config.rules)
@@ -77,7 +94,7 @@ export function plan(config,events,day,now,pins={}){
         if(a[1]+x<=b[0]||b[1]+y<=a[0]) continue
         const left=orders.get(p)!==false && a[0]+x<=b[1],right=orders.get(p)!==true && b[0]+y<=a[1]
         if(!left&&!right){
-          reason=nodes[i].name+' en '+nodes[j].name+' passen niet meer samen. '+(x===y||y===Infinity?'Minimale afstand '+x+' min.':'Benodigde afstand in deze volgorde '+x+' min, andersom '+y+' min.')
+          reason=links.includes(p)?'Het verplichte eetmoment past niet bij '+nodes[i].name+' en '+nodes[j].name+'.':nodes[i].name+' en '+nodes[j].name+' passen niet meer samen. '+(x===y||y===Infinity?'Minimale afstand '+x+' min.':'Benodigde afstand in deze volgorde '+x+' min, andersom '+y+' min.')
           return null
         }
         if(left&&right){choice??=p;continue}
@@ -108,5 +125,5 @@ export function plan(config,events,day,now,pins={}){
   }
   const times=solve(bounds)
   if(!times) return fail(budget<0?'Te veel combinaties om een planning te bevestigen.':'Geen passende planning. '+reason)
-  return {missed,warnings,rows:open.map((s,i)=>({...s,time:times[i]})).sort((a,b)=>a.time-b.time)}
+  return {missed,warnings,rows:open.slice(0,realCount).map((s,i)=>({...s,time:times[i]})).sort((a,b)=>a.time-b.time)}
 }

@@ -90,3 +90,6 @@ form h2:not(:first-child){margin-top:20px}
 #impact .next{padding:11px 8px}
 #impact .next b{font-size:15px}
 @media(min-width:520px){.hero .land{width:210px}.quick button{flex-basis:28%}}
+.due,.band.due{background:#ffedc9;color:#6b390a;border-color:#c8791d}
+.due{padding:12px 16px;font-variant-numeric:tabular-nums}
+#example:not(:empty){background:#e4f3e8;border-radius:12px;padding:12px;font-size:14px}

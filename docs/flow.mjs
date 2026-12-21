@@ -23,6 +23,7 @@ export function eating(doses,rules,now,end=1439){
 }
 
 export function project(cfg,events,day,now){
+  events=linkWindows(cfg,events,day)
   const yesterday=shift(day,-1)
   const facts=events.filter(e=>!e.skip&&e.day>=yesterday&&e.day<=day)
     .map(e=>({...e,time:e.time-(e.day===day?0:1440)})).sort((a,b)=>a.time-b.time)
@@ -90,12 +91,66 @@ export function project(cfg,events,day,now){
   }
   const warnings=[...p.warnings,...notes]
   const rows=issues.length?[]:p.rows.map(r=>({...r,mode:items.find(i=>i.id===r.item).mode}))
+  // Intersect each deadline with all food restrictions. Keep a missed or
+  // blocked obligation visible even when the medication plan has conflicts.
+  const required=[]
+  const allowed=eating([...doses,...rows],rules,now,2879)
+  for(const d of [...doses,...rows]){
+    const max=items.find(i=>i.id===d.item)?.eatWithin
+    if(!max||d.time>=1440)continue
+    const start=d.time+Math.max(1,delay(rules,d.item,'before')),end=d.time+max
+    if(end<0||facts.some(e=>!e.med&&e.time>=start&&e.time<=end))continue
+    if(end<now){
+      warnings.push(d.name+' · Geen eten geregistreerd tussen '+label(start)+' en '+label(end)+'.')
+      continue
+    }
+    const options=allowed.map(([l,h])=>[Math.max(l,start),Math.min(h,end)]).filter(([l,h])=>l<=h)
+    required.push({name:d.name,start,end,options,actual:!!d.day})
+  }
+  required.sort((a,b)=>a.end-b.end)
   const ranges=issues.length?[]:eating([...doses,...rows],rules,now)
-  return {rows,ranges,counts,warnings,issues,missed:p.missed}
+  return {rows,ranges,required,counts,warnings,issues,missed:p.missed}
 }
 
 // A single matching open window can be logged without guessing which dose it is.
 export function matchingWindow(windows,time){
   const matches=windows.filter(w=>w.start<=time&&time<=w.end)
   return matches.length===1?matches[0]:null
+}
+
+export const hasWindows=i=>i?.med&&(!i.mode||i.mode==='windows')
+
+// Reconcile old missing/stale links without rewriting the log. Preserve explicit
+// selections inside overlapping windows and never count one window twice.
+export function linkWindows(cfg,events,day){
+  const copy=events.map(e=>({...e}))
+  for(const i of cfg.items.filter(hasWindows)){
+    const entries=copy.filter(e=>e.day===day&&e.item===i.id)
+    const free=new Set(i.windows)
+    const fits=e=>[...free].filter(w=>w.start<=e.time&&e.time<=w.end)
+    const match=(e,w)=>{e.slot=w.id;free.delete(w)}
+    const pending=entries.filter(e=>{
+      const w=fits(e).find(w=>w.id===e.slot)
+      if(!w)return true
+      match(e,w)
+      return false
+    })
+    let changed
+    do{
+      changed=false
+      for(const e of [...pending]){
+        const ws=fits(e)
+        if(ws.length!==1)continue
+        match(e,ws[0])
+        pending.splice(pending.indexOf(e),1)
+        changed=true
+      }
+    }while(changed)
+    for(const e of pending){
+      const w=[...free].find(w=>w.id===e.slot)
+      if(w&&!i.windows.some(x=>x.start<=e.time&&e.time<=x.end))match(e,w)
+      else e.slot=undefined
+    }
+  }
+  return copy
 }
