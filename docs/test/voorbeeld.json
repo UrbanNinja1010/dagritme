@@ -10,6 +10,7 @@
       ]},
       "tussenDoses": 360,
       "naEten": 0,
+      "innemenBinnen": 0,
       "naInname": 30,
       "etenBinnen": 60
     },
@@ -19,6 +20,7 @@
       "schema": {"type": "dag", "aantal": 2},
       "tussenDoses": 240,
       "naEten": 20,
+      "innemenBinnen": 0,
       "naInname": 0,
       "etenBinnen": 0
     }

@@ -99,11 +99,12 @@ function headline(p,at){
   const text=p.issues.length?'Onzeker':!first?'Geen ruimte':first[0]===at?'Nu':label(first[0])
   const sub=p.issues.length?'Controleer je schema':!first?'Vandaag geen eetruimte':(first[0]===at?'Tot en met ':'Vanaf '+label(first[0])+' t/m ')+label(first[1])
   return '<div class="hero">'+land+'<div class="eyebrow">Wanneer kan ik eten?</div><strong>'+text+'</strong><small>'+sub+'</small></div>'+
-    (due?'<div class="due"><b>'+esc(due.name)+' · '+(due.actual?'Eten verplicht':'Eten bij geplande inname')+'</b><br>'+(p.issues.length?'Uiterlijk '+label(due.end)+' · controleer het conflict':due.options.map(foodRange).join(' of '))+'</div>':'')+
+    (due?'<div class="due"><b>'+esc(due.name)+' · '+(due.pre?'Vooraf eten verplicht':due.actual?'Eten verplicht':'Eten bij geplande inname')+'</b><br>'+(p.issues.length?'Uiterlijk '+label(due.end)+' · controleer het conflict':due.options.map(foodRange).join(' of '))+'</div>':'')+
     '<div class="next">'+dot(true)+'<div class="grow"><small>Volgende inname</small><b>'+esc(next?.name||(p.issues.length?'Controle nodig':'Geen tijd berekend'))+'</b></div>'+
     (next?'<div class="right"><b>'+label(next.time)+'</b><small>'+summary(next)+'</small></div>':'')+'</div>'+
+    (next?.mealBy!=null?'<p class="meal-note">Gegeten om '+label(next.mealAt)+' · uiterlijk innemen om '+label(next.mealBy)+'</p>':'')+
     p.issues.map(notice).join('')+p.deviations.map(notice).join('')+p.warnings.map(notice).join('')+
-    p.counts.map(c=>'<div class="card"><b>'+esc(c.name)+' · nog '+c.left+'× vandaag</b><small>Geen vast tijdstip. '+(c.bound>at?'Wachttijd na registraties tot '+label(c.bound)+'.':'Alleen het aantal is bekend.')+'</small></div>').join('')+
+    p.counts.map(c=>'<div class="card"><b>'+esc(c.name)+' · nog '+c.left+'× vandaag</b><small>Geen vast tijdstip. '+(c.hint|| (c.bound>at?'Wachttijd na registraties tot '+label(c.bound)+'.':'Alleen het aantal is bekend.'))+'</small></div>').join('')+
     (p.counts.length||p.warnings.length?'<small>De eetblokken houden alleen rekening met geregistreerde en berekende innames.</small>':'')
 }
 function timeline(p,at){
@@ -128,11 +129,11 @@ function timeline(p,at){
     }
     if(e.eat){
       const r=e.required
-      const inner=icon('food')+'<span class="grow"><b>'+foodRange([e.time,e.end])+'</b><small>'+(r?'Eten verplicht · '+esc(r.name)+(r.actual?'':' (gepland)')+(r.options.length>1?' · kies één blok':''):'Ruimte om te eten')+'</small></span>'
+      const inner=icon('food')+'<span class="grow"><b>'+foodRange([e.time,e.end])+'</b><small>'+(r?(r.pre?'Eten vóór inname · ':'Eten verplicht · ')+esc(r.name)+(r.actual?'':' (gepland)')+(r.options.length>1?' · kies één blok':''):'Ruimte om te eten')+'</small></span>'
       return e.time>=1440?'<div class="band">'+inner+'</div>':btn(action(),inner+icon('plus'),'band'+(r?' due':''))
     }
     const sub=e.logged?(e.skip?'Gemist':e.corrected?'Gecorrigeerd':'Geregistreerd'):e.skip?'Overgeslagen · alleen vandaag':e.fixed?(e.time<at?'Plan voorbij · niet geregistreerd':conflict?'Vastgezet · controleer conflict':'Vastgezet'):e.miss?'Venster voorbij · niet geregistreerd':e.blocked?'Referentie · planning in conflict':'Automatisch · '+summary(e)
-    const inner='<span class="time">'+label(e.time)+'</span>'+dot(e.med,e.logged&&!e.skip)+'<span class="grow"><b>'+esc(e.name)+'</b><small>'+sub+'</small></span>'
+    const inner='<span class="time">'+label(e.time)+'</span>'+dot(e.med,e.logged&&!e.skip)+'<span class="grow"><b>'+esc(e.name)+'</b><small>'+sub+(e.mealBy!=null?' · gegeten '+label(e.mealAt)+', uiterlijk '+label(e.mealBy):'')+'</small></span>'
     if(e.logged)return btn('event:'+e.id,inner+icon('edit'),'entry logged')
     if(!p||e.time>=1440)return '<div class="entry">'+inner+'</div>'
     return btn(action(),inner+icon('edit'),'entry '+(e.skip?'skipped':e.fixed?'pinned'+(conflict?' clash':''):e.blocked?'clash':'future'))
@@ -172,7 +173,7 @@ function home(){
 function settings(){
   return '<h1>Medicatie</h1><div class="section actions">'+btn('transfer','Import & export')+btn('alerts','Meldingen')+'</div><p>Stel per medicijn de herhaling en wachttijden in.</p>'+meds().map(i=>{
     const a=delay(cfg.rules,i.id,'after'),b=delay(cfg.rules,i.id,'before'),g=delay(cfg.rules,i.id,'between')
-    return btn('item:'+i.id,dot(true)+'<span class="grow"><b>'+esc(i.name)+'</b><small>'+modeText(i)+(g?' · minimaal '+duration(g)+' ertussen':'')+'</small><small>'+[a?'Na eten '+duration(a)+' wachten':'',b?'Na inname '+duration(b)+' wachten met eten':'',i.eatWithin?'Binnen '+duration(i.eatWithin)+' eten':''].filter(Boolean).join(' · ')+'</small></span>'+icon('right'),'entry')
+    return btn('item:'+i.id,dot(true)+'<span class="grow"><b>'+esc(i.name)+'</b><small>'+modeText(i)+(g?' · minimaal '+duration(g)+' ertussen':'')+'</small><small>'+[a?'Na eten '+duration(a)+' wachten':'',i.takeWithin?'Binnen '+duration(i.takeWithin)+' na eten innemen':'',b?'Na inname '+duration(b)+' wachten met eten':'',i.eatWithin?'Binnen '+duration(i.eatWithin)+' eten':''].filter(Boolean).join(' · ')+'</small></span>'+icon('right'),'entry')
   }).join('')+btn('item',icon('plus')+' Medicijn toevoegen','primary')+
   (meds().length>1?'<h2>Tussen medicijnen</h2>'+cfg.rules.filter(r=>r.kind==='between'&&r.a!==r.b).map(r=>btn('pair:'+r.id,'<span class="grow">'+esc([r.a,r.b].map(id=>meds().find(i=>i.id===id)?.name).join(' en '))+'<small>Minimaal '+duration(r.value)+' ertussen</small></span>'+icon('edit'),'entry')).join('')+btn('pair',icon('plus')+' Tussenpoos instellen'):'')
 }
@@ -200,8 +201,10 @@ function editItem(id){
     '<section id="interval">'+period('every','Elke',old?.every)+'<small>Vanaf de laatste inname, ook ’s nachts. Bij een verstreken tijdstip stopt de vooruitblik.</small></section>'+
     '<section id="windows"><div id="list">'+(old?.windows?.length?old.windows:[null]).map(win).join('')+'</div>'+btn('more','+ Venster')+'</section>'+
     '<div id="gap">'+field('between','Minimaal tussen twee doses')+'</div><h2>Eten</h2><small>Laat leeg als er geen wachttijd geldt.</small>'+
-    field('after','Na eten wachten met innemen')+field('before','Na inname wachten met eten')+
-    period('limit','Na inname eten binnen',old?.eatWithin)+'<small>Optioneel. Beide tijden tellen vanaf de inname. Ook een snack telt als eten.</small><p id="example"></p>'+
+    field('after','Na eten minimaal wachten')+
+    period('prior','Na eten innemen binnen',old?.takeWithin)+'<small>Maximale tijd tussen eten en inname. Leeg betekent geen maximum.</small><p id="priorExample"></p><hr>'+
+    field('before','Na inname wachten met eten')+
+    period('limit','Na inname eten binnen',old?.eatWithin)+'<small>Deze twee tijden tellen vanaf de inname. Ook een snack telt als eten.</small><p id="example"></p>'+
     (old?btn('delete','Medicijn verwijderen','danger'):''),
     v=>{
       const name=v.name.trim(),item=id||uid(),every=read(v,'every')
@@ -212,13 +215,16 @@ function editItem(id){
       }):[]
       if(v.mode==='windows'&&(!windows.length||windows.some(w=>w.start>w.pref||w.pref>w.end)))return error('Controleer de volgorde binnen elk venster.')
       if(v.mode==='interval'&&(!every||every>1440))return error('Vul een interval in van maximaal 24 uur.')
+      const takeWithin=read(v,'prior')
+      if(takeWithin>1440)return error('Het maximum na eten is 24 uur.')
+      if(takeWithin&&takeWithin<read(v,'after'))return error('Na eten kan de minimale wachttijd niet langer zijn dan het maximum.')
       const eatWithin=read(v,'limit')
       if(eatWithin>1440)return error('De uiterste eettijd is maximaal 24 uur.')
       if(eatWithin&&eatWithin<read(v,'before'))return error('De uiterste eettijd valt vóór het einde van de wachttijd.')
       const rules=['before','after','between'].map(kind=>({id:uid(),a:item,b:kind==='between'?item:null,kind,value:read(v,kind)})).filter(r=>r.value)
       if(rules.some(r=>r.value>1440))return error('Wachttijden zijn maximaal 24 uur.')
       configure(c=>{
-        const entry={id:item,med:true,name,mode:v.mode,eatWithin,windows,count:Number(v.count)||null,every:every||null}
+        const entry={id:item,med:true,name,mode:v.mode,eatWithin,takeWithin,windows,count:Number(v.count)||null,every:every||null}
         if(old)c.items[c.items.findIndex(i=>i.id===id)]=entry
         else c.items.push(entry)
         c.rules=c.rules.filter(r=>r.a!==item||(r.kind==='between'&&r.b!==item)).concat(rules)
@@ -226,6 +232,8 @@ function editItem(id){
     })
   const example=()=>{
     const v=Object.fromEntries(new FormData(form)),min=read(v,'before'),max=read(v,'limit')
+    const earliest=Math.max(1,read(v,'after')),latest=read(v,'prior')
+    $('#priorExample').textContent=!latest?'':earliest>latest?'De minimale wachttijd is langer dan het maximum.':'Bij eten om 12:30 valt de inname tussen '+label(750+earliest)+' en '+label(750+latest)+' (inclusief).'
     $('#example').textContent=!max?'':min>max?'De wachttijd is langer dan de eettermijn.':'Bij inname om 08:00 moet je '+(min?'van '+label(480+min)+' t/m ':'uiterlijk om ')+label(480+max)+' eten.'
   }
   form.oninput=example
@@ -392,6 +400,8 @@ function associate(event){
   return event
 }
 function editPlan(entry){
+  const existing=entry?.required&&result.plans.find(p=>p.link===entry.required.link)
+  if(existing)entry={...existing,fixed:true}
   const old=entry?.fixed?entry:null
   const chosen=entry?.med?(old?.slot||entry.id):null
   const at=now()
@@ -410,11 +420,11 @@ function editPlan(entry){
   const initial=entry?.eat&&!entry.required?Math.min(entry.end,Math.max(entry.time,at+30)):entry?.time??Math.min(1439,at+30)
   const linked=entry?.required?.link||old?.link
   const links=result.required.slice()
-  if(linked&&!links.some(r=>r.link===linked))links.push({link:linked,name:'Bestaande koppeling'})
+  if(linked&&!links.some(r=>r.link===linked))links.push({link:linked,pre:linked.startsWith('pre-'),name:'Bestaande koppeling'})
   const select=choices.map(c=>option(c.id,c.title||c.name,chosen||'food')).join('')
   show(old?'Plan aanpassen':'Plan voor vandaag','<label>Activiteit<select name="target">'+select+'</select></label>'+
     timeField('time','Geplande tijd',initial)+
-    '<label id="link">Eten koppelen aan<select name="link"><option value="">Los eetmoment</option>'+links.map(r=>option(r.link,r.name+(r.start!=null?' · '+label(r.start)+' – '+label(r.end):''),linked)).join('')+'</select><small>Bij een koppeling schuift een flexibele inname waar mogelijk mee.</small></label>'+
+    '<label id="link">Eten koppelen aan<select name="link"><option value="">Los eetmoment</option>'+links.map(r=>option(r.link,(r.pre?'Vóór ':'Na ')+r.name+(r.start!=null?' · '+label(r.start)+' – '+label(r.end):''),linked)).join('')+'</select><small>Bij een koppeling schuift een flexibele inname waar mogelijk mee.</small></label>'+
     '<div id="effect"></div><div class="actions">'+btn('skip','Vandaag overslaan')+(old?btn('release','Losmaken','danger'):'')+'</div>'+
     (entry&&!entry.eat&&!entry.skip?'<div class="actions">'+btn('done','Nu registreren')+btn('actual','Andere werkelijke tijd')+'</div>':'')+
     '<small>Een plan geldt alleen vandaag. Registreren doe je apart.</small>',()=>commit(false),'Vastzetten')
@@ -487,7 +497,7 @@ function transfer(){
           checked=text
           $('#importPreview').innerHTML='<h3>Controleer de vervanging</h3>'+next.items.map(i=>{
             const details=['after','before','between'].map((k,j)=>[delay(next.rules,i.id,k),['na eten','na inname','tussen doses'][j]])
-            details.push([i.eatWithin,'uiterlijk eten na inname'])
+            details.push([i.takeWithin,'uiterlijk innemen na eten'],[i.eatWithin,'uiterlijk eten na inname'])
             return '<div class="card"><b>'+esc(i.name)+'</b><small>'+modeText(i)+'</small>'+details.filter(([m])=>m).map(([m,t])=>'<small>'+t+' · '+duration(m)+'</small>').join('')+'</div>'
           }).join('')+next.rules.filter(r=>r.b&&r.a!==r.b).map(r=>'<p>'+esc([r.a,r.b].map(id=>next.items.find(i=>i.id===id).name).join(' ↔ '))+' · '+duration(r.value)+'</p>').join('')+
             notice('Vervangt de testinstellingen vanaf vandaag. Registraties blijven staan. Plannen van vandaag worden gewist. Je kunt de laatste import terugdraaien.')

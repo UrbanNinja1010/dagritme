@@ -17,7 +17,7 @@ export function encode(cfg){
     id:ids.get(i.id),naam:i.name,
     schema:hasWindows(i)?{type:'vensters',tijden:i.windows.map(w=>({van:clock(w.start),voorkeur:clock(w.pref),tot:clock(w.end)}))}:
       i.mode==='daily'?{type:'dag',aantal:i.count}:{type:'interval',minuten:i.every},
-    tussenDoses:delay(cfg.rules,i.id,'between'),naEten:delay(cfg.rules,i.id,'after'),
+    tussenDoses:delay(cfg.rules,i.id,'between'),naEten:delay(cfg.rules,i.id,'after'),innemenBinnen:i.takeWithin||0,
     naInname:delay(cfg.rules,i.id,'before'),etenBinnen:i.eatWithin||0
   })),afstanden:cfg.rules.filter(r=>r.kind==='between'&&r.a!==r.b).map(r=>({a:ids.get(r.a),b:ids.get(r.b),minuten:r.value}))}
 }
@@ -33,16 +33,18 @@ export function decode(text,previous={items:[]}){
   const rule=(a,kind,value,b=null)=>{if(value)rules.push({id:uid(),a,b,kind,value})}
   const items=data.medicijnen.map((m,k)=>{
     const p='Medicijn '+(k+1)
-    fields(m,['id','naam','schema','tussenDoses','naEten','naInname','etenBinnen'],p)
+    if(m&&typeof m==='object'&&!Object.hasOwn(m,'innemenBinnen'))m.innemenBinnen=0
+    fields(m,['id','naam','schema','tussenDoses','naEten','innemenBinnen','naInname','etenBinnen'],p)
     check(typeof m.id==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(m.id)&&!ids.has(m.id),p+' · ongeldige of dubbele id.')
     check(typeof m.naam==='string'&&m.naam.trim()===m.naam&&m.naam.length>0&&m.naam.length<=60&&!names.has(m.naam.toLowerCase()),p+' · kies een unieke naam van 1 t/m 60 tekens.')
     names.add(m.naam.toLowerCase())
     const old=previous.items.find(i=>i.med&&i.name.toLowerCase()===m.naam.toLowerCase())
     const id=old?.id||uid()
     ids.set(m.id,id)
-    for(const key of ['tussenDoses','naEten','naInname','etenBinnen'])integer(m[key],0,1440,p+' · '+key)
+    for(const key of ['tussenDoses','naEten','innemenBinnen','naInname','etenBinnen'])integer(m[key],0,1440,p+' · '+key)
+    check(!m.innemenBinnen||m.naEten<=m.innemenBinnen,p+' · minimale wachttijd na eten langer dan maximum.')
     check(!m.etenBinnen||m.naInname<=m.etenBinnen,p+' · wachttijd langer dan de eettermijn.')
-    const i={id,name:m.naam,med:true,windows:[],eatWithin:m.etenBinnen}
+    const i={id,name:m.naam,med:true,windows:[],takeWithin:m.innemenBinnen,eatWithin:m.etenBinnen}
     const s=m.schema
     if(s?.type==='dag'){
       fields(s,['type','aantal'],p)

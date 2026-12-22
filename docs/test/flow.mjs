@@ -34,6 +34,15 @@ function calculate(cfg,events,day,now,plans){
     .map(e=>({...e,time:e.time-(e.day===day?0:1440)})).sort((a,b)=>a.time-b.time)
   const doses=facts.filter(e=>e.med),items=[],notes=[],issues=[],counts=[]
   const rules=cfg.rules
+  const lastMeal=facts.findLast(e=>!e.med)
+  const mealHint=(i,lower)=>{
+    if(!i.takeWithin)return ''
+    const min=Math.max(1,delay(rules,i.id,'after'))
+    const end=lastMeal?.time+i.takeWithin
+    const start=Math.max(lower,lastMeal?.time+min)
+    return lastMeal&&start<=end?'Op basis van eten om '+label(lastMeal.time)+': '+label(start)+' – '+label(end)+'.':
+      'Vooraf eten nodig · maximaal '+i.takeWithin+' min vóór de inname.'
+  }
   function earliest(id){
     let bound=now
     for(const f of facts){
@@ -59,7 +68,7 @@ function calculate(cfg,events,day,now,plans){
           for(let t=first.time;t<1440&&windows.length<=64;t+=i.every)add(t)
         }
         const bound=earliest(i.id)
-        if(!first)notes.push(i.name+' · '+(bound>now?'Wachttijd na registraties tot '+label(bound)+'. ':'')+'Registreer de laatste inname om vooruit te kijken.')
+        if(!first)notes.push(i.name+' · '+(bound>now?'Wachttijd na registraties tot '+label(bound)+'. ':'')+'Registreer de laatste inname om vooruit te kijken. '+mealHint(i,bound))
       }
       else{
         let due=last.time+i.every
@@ -89,7 +98,7 @@ function calculate(cfg,events,day,now,plans){
           const bound=earliest(i.id)
           if(bound>=1440)issues.push(i.name+' · De wachttijd loopt door tot morgen. Het dagtotaal past niet meer.')
           const untimed=remaining.filter(id=>!mine.some(p=>p.slot===id))
-          if(untimed.length)counts.push({item:i.id,name:i.name,left:untimed.length,bound})
+          if(untimed.length)counts.push({item:i.id,name:i.name,left:untimed.length,bound,hint:mealHint(i,bound)})
           for(const id of remaining)if(!untimed.includes(id))windows.push({id,start:now,pref:now,end:1439})
         }else{
           for(const id of remaining)windows.push({id,start:now,pref:now,end:1439})
@@ -117,11 +126,14 @@ function calculate(cfg,events,day,now,plans){
         w.start=w.end=w.pref=pin.time
         w.pin=pin.id
       }
-      for(const meal of meals.filter(m=>m.link===w.id)){
+      for(const meal of meals.filter(m=>m.link===w.id||m.link==='pre-'+w.id)){
         linked.add(meal.id)
-        const min=Math.max(1,delay(rules,i.id,'before'))
-        const low=Math.max(w.start,meal.time-i.eatWithin,now),high=Math.min(w.end,meal.time-min)
-        if(!i.eatWithin||low>high)issues.push(i.name+' en eten om '+label(meal.time)+' passen niet binnen de ingestelde tijden.')
+        const pre=meal.link==='pre-'+w.id
+        const max=pre?i.takeWithin:i.eatWithin
+        const min=Math.max(1,delay(rules,i.id,pre?'after':'before'))
+        const low=Math.max(w.start,pre?meal.time+min:meal.time-max,now)
+        const high=Math.min(w.end,pre?meal.time+max:meal.time-min)
+        if(!max||low>high)issues.push(i.name+' en eten om '+label(meal.time)+' passen niet binnen de ingestelde tijden.')
         else {w.start=low;w.end=high;w.pref=Math.max(low,Math.min(w.pref,high))}
       }
       active.push(w)
@@ -165,6 +177,20 @@ function calculate(cfg,events,day,now,plans){
     }
     const options=allowed.map(([l,h])=>[Math.max(l,start),Math.min(h,end)]).filter(([l,h])=>l<=h)
     required.push({name:d.name,start,end,options,actual:!!d.day,link:d.slot||d.id,item:d.item})
+  }
+  for(const d of rows){
+    const max=items.find(i=>i.id===d.item)?.takeWithin
+    if(!max)continue
+    const start=d.time-max,end=d.time-Math.max(1,delay(rules,d.item,'after'))
+    const meal=facts.findLast(e=>!e.med&&e.time>=start&&e.time<=end)
+    if(meal){
+      d.mealBy=meal.time+max
+      d.mealAt=meal.time
+      continue
+    }
+    const options=allowed.map(([l,h])=>[Math.max(l,start),Math.min(h,end)]).filter(([l,h])=>l<=h)
+    if(options.length)required.push({name:d.name,start,end,options,actual:false,pre:true,link:'pre-'+d.id,item:d.item})
+    else issues.push(d.name+' · Geen passend eetmoment vóór de inname.')
   }
   required.sort((a,b)=>a.end-b.end)
   const ranges=issues.length?[]:eating([...doses,...rows],rules,now)

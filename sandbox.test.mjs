@@ -66,3 +66,69 @@ test('browser data and service worker are scoped to test',()=>{
   assert.match(src,/register\('\.\/sw.js'/)
   assert.ok(!src.includes('localStorage.clear'))
 })
+
+const lunch={day,id:'lunch',item:'food',name:'Eten',med:false,time:750}
+const noon={...a,takeWithin:30,eatWithin:0,windows:[{id:'slot',start:780,pref:780,end:780}]}
+const priorConfig={items:[noon],rules:[]}
+const actual={...dose,slot:'slot',time:780}
+test('30 min before intake: a real meal on the boundary counts, 31 minutes does not',()=>{
+  const p=project(priorConfig,[],day,720)
+  assert.deepEqual(p.required[0].options,[[750,779]])
+  assert.equal(p.required[0].pre,true)
+  assert.deepEqual(project(priorConfig,[lunch],day,760).required,[])
+  assert.deepEqual(project(priorConfig,[lunch,actual],day,780).warnings,[])
+  assert.match(project(priorConfig,[{...lunch,time:749},actual],day,780).warnings[0],/Geen eten/)
+  assert.match(project(priorConfig,[actual,{...lunch,time:781}],day,781).warnings[0],/Geen eten/)
+  assert.ok(project(priorConfig,[{...lunch,time:749}],day,780).issues.length)
+})
+const both={items:[noon],rules:[{kind:'after',a:noon.id,value:10}]}
+test('minimum and maximum create an inclusive bounded window',()=>{
+  assert.deepEqual(project(both,[],day,700).required[0].options,[[750,770]])
+  assert.equal(project(both,[{...lunch,time:770}],day,771).required.length,0)
+  assert.ok(project(both,[{...lunch,time:771}],day,772).issues.length)
+  assert.ok(project(both,[],day,771).issues.length)
+  assert.deepEqual(project(both,[],day,770).required[0].options,[[770,770]])
+  assert.deepEqual(project(both,[lunch],day,780).issues,[])
+})
+test('flexible dose shifts with a linked meal and retains separate post-dose meal',()=>{
+  const flex={...noon,windows:[{id:'slot',start:700,pref:810,end:840}],eatWithin:60}
+  const c={items:[flex],rules:[...both.rules,{kind:'before',a:noon.id,value:20}]}
+  const r=project(c,[],day,700,[{...dinner,link:'pre-slot',time:750}])
+  assert.equal(r.rows[0].time,780)
+  assert.deepEqual(r.required.map(x=>x.options),[[[750,770]],[[800,840]]])
+  const logged=project(c,[lunch],day,755)
+  assert.equal(logged.rows[0].time,780)
+  assert.equal(logged.required.length,1)
+  assert.equal(logged.rows[0].mealBy,780)
+  assert.equal(project(c,[lunch],day,750).rows[0].time,780)
+})
+test('no fabricated food log in elapsed minutes, and yesterday can qualify',()=>{
+  const p=project(both,[{...lunch,time:749}],day,771)
+  assert.ok(p.issues.length)
+  const next={items:[{...noon,windows:[{id:'slot',start:5,pref:5,end:5}]}],rules:both.rules}
+  assert.deepEqual(project(next,[{...lunch,time:1420,day:'2026-12-20'}],day,1).required,[])
+  assert.ok(project(next,[],day,1).issues.length)
+})
+test('new JSON field optional on old files, strict on new ones',()=>{
+  const x=JSON.parse(sample)
+  delete x.medicijnen[0].innemenBinnen
+  x.medicijnen[1].innemenBinnen=30
+  const c=decode(JSON.stringify(x))
+  assert.equal(c.items[0].takeWithin,0)
+  assert.equal(encode(c).medicijnen[1].innemenBinnen,30)
+  x.medicijnen[1].innemenBinnen=19
+  assert.throws(()=>decode(JSON.stringify(x)))
+})
+test('meal alerts and daily count reflect the most recent food log',()=>{
+  const p=project(both,[],day,700)
+  assert.ok(alertsFor(p,700).some(x=>x.time===750&&x.title.includes('eetmoment')))
+  assert.ok(alertsFor(p,700).some(x=>x.time===780&&x.title.includes('Controleer')))
+  const c={items:[{...noon,mode:'daily',count:1,windows:[]}],rules:both.rules}
+  assert.match(project(c,[lunch],day,750).counts[0].hint,/12:40 – 13:00/)
+})
+test('new meal constrained by another medication and no historical meal invented',()=>{
+  const other={...b,mode:'windows',windows:[{id:'other',start:746,pref:746,end:746}]}
+  const cfg={items:[noon,other],rules:[...both.rules,{kind:'before',a:b.id,value:30}]}
+  assert.ok(project(cfg,[],day,710).issues.length)
+  assert.ok(project(cfg,[{...dose,item:b.id,slot:'other',time:746}],day,747).issues.length)
+})

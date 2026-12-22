@@ -14,9 +14,10 @@
 <dt>schema</dt><dd>Kies precies één van de drie vormen hieronder.</dd>
 <dt>tussenDoses</dt><dd>Minimale tijd tussen innames van hetzelfde middel, ook over middernacht. Bij interval altijd 0.</dd>
 <dt>naEten</dt><dd>Minimaal wachten na eten vóór een inname.</dd>
+<dt>innemenBinnen</dt><dd>Maximale tijd na eten waarbinnen de inname moet plaatsvinden. 30 betekent binnen een half uur na eten. Bij naEten 10 en innemenBinnen 30 geeft eten om 12:30 een innamevenster van 12:40 t/m 13:00. Zonder minimum geldt de eerste minuut na het eten. 0 schakelt dit maximum uit. Oudere bestanden zonder dit veld worden gelezen als 0.</dd>
 <dt>naInname</dt><dd>Minimaal wachten na de inname vóór eten.</dd>
 <dt>etenBinnen</dt><dd>Uiterste tijd om te eten, vanaf de inname. Indien actief minstens naInname. Ook een snack telt. Zonder wachttijd begint het blok de volgende minuut.</dd></dl>
-<p>De vier tijdregels zijn gehele getallen van 0 t/m 1440 minuten. 0 schakelt de betreffende regel uit. Regels voor eten zijn onafhankelijk.</p>
+<p>De vijf tijdregels zijn gehele getallen van 0 t/m 1440 minuten. 0 schakelt de betreffende regel uit. Een actief maximum mag niet kleiner zijn dan het bijbehorende minimum. Een snack telt ook als eten.</p>
 <h2>Drie soorten schema’s</h2>
 <pre>{"type":"dag","aantal":2}</pre><p>1 t/m 24 per kalenderdag. Zonder tussenpoos geen automatische tijden.</p>
 <pre>{"type":"interval","minuten":480}</pre><p>Elke 1 t/m 1440 minuten gerekend vanaf de laatste werkelijke inname, ook ’s nachts. Een interval is geen dagtotaal.</p>
@@ -36,6 +37,7 @@
       ]},
       "tussenDoses": 360,
       "naEten": 0,
+      "innemenBinnen": 0,
       "naInname": 30,
       "etenBinnen": 60
     },
@@ -45,6 +47,7 @@
       "schema": {"type": "dag", "aantal": 2},
       "tussenDoses": 240,
       "naEten": 20,
+      "innemenBinnen": 0,
       "naInname": 0,
       "etenBinnen": 0
     }
